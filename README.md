@@ -13,9 +13,12 @@ It checks **source support**, not absolute truth.
 
 You can also paste a claim and source URL into the popup by hand.
 
-## Results
+## Accuracy
 
-![Two donut charts of correct and incorrect predictions, before and after adjusting for partial credit](docs/results.png)
+| Scoring | Accuracy |
+| --- | --- |
+| Original (exact matches only) | 57.5% |
+| Adjusted (with partial credit) | 82.8% |
 
 ## Setup
 
