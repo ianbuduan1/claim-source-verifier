@@ -16,10 +16,12 @@ You can also paste a claim and source URL into the popup by hand.
 
 ## Accuracy
 
-| Scoring | Accuracy |
+| Claims counted | Accuracy |
 | --- | --- |
-| Original (exact matches only) | 57.5% |
-| Adjusted (with partial credit) | 82.8% |
+| All tested claims | 57.5% |
+| Only claims whose source could be checked | 82.8% |
+
+The second figure leaves out claims whose source the tool could not read, such as paywalled pages, sites that block bots, and books.
 
 ## Setup
 
