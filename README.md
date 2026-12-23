@@ -16,12 +16,15 @@ You can also paste a claim and source URL into the popup by hand.
 
 ## Accuracy
 
-| Claims counted | Accuracy |
-| --- | --- |
-| All tested claims | 57.5% |
-| Only claims whose source could be checked | 82.8% |
+| Claims counted | Scoring | Accuracy |
+| --- | --- | --- |
+| All 40 scored claims | 23 correct | 57.5% |
+| 32 claims with a readable source | 23 correct | 71.9% |
+| 32 claims with a readable source | 23 correct, plus half credit for 7 partly correct | 82.8% |
 
-The second figure leaves out claims whose source the tool could not read, such as paywalled pages, sites that block bots, and books.
+The other 8 claims had sources the tool could not read, such as paywalled pages, sites that block bots, and books.
+
+This was a small test, so treat the figures as a rough guide. The claim counts were reconstructed from the recorded percentages and results chart.
 
 ## Setup
 
