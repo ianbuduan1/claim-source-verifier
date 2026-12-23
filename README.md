@@ -9,7 +9,7 @@ It checks **source support**, not absolute truth.
 1. You highlight a claim on a Wikipedia page and choose **Verify selected claim** from the right-click menu.
 2. The extension finds the citations in the same paragraph and takes the first one's external link as the source.
 3. It sends the claim and source URL to an [n8n](https://n8n.io) webhook that you configure.
-4. The workflow downloads the source, extracts its text and asks an OpenAI model whether it supports the claim.
+4. The workflow downloads the source, extracts its text and asks Claude whether it supports the claim.
 5. The popup shows the verdict, confidence, explanation, supporting passage and any flags.
 
 You can also paste a claim and source URL into the popup by hand.
@@ -23,15 +23,15 @@ You can also paste a claim and source URL into the popup by hand.
 
 ## Setup
 
-You need an [n8n](https://n8n.io) instance (cloud or self-hosted) and an OpenAI API key.
+You need an [n8n](https://n8n.io) instance (cloud or self-hosted) and an [Anthropic API key](https://platform.claude.com).
 
 ### 1. Import the n8n workflow
 
 1. In n8n, create a workflow and import `n8n/claim-source-verification.json`.
-2. Open the **AI Verification (OpenAI)** node and add your own OpenAI credential. The workflow uses GPT-5, and OpenAI bills you for each check.
+2. Open the **AI Verification (Claude API)** node and add your own Anthropic credential. The workflow uses Claude Sonnet 4.6, and Anthropic bills you for each check.
 3. Publish or activate the workflow, then copy the **Production URL** from the **Webhook Trigger** node. It ends in `/webhook/verify-claim`.
 
-Keep the webhook URL private. It has no authentication, so anyone who has it can run checks on your OpenAI account.
+Keep the webhook URL private. It has no authentication, so anyone who has it can run checks on your Anthropic account.
 
 ### 2. Load the extension
 
@@ -44,6 +44,7 @@ Keep the webhook URL private. It has no authentication, so anyone who has it can
 
 - The workflow reads only the first 6,000 characters of a source's text, so evidence further down is missed.
 - Sources that need a login, block automated requests or load their text with JavaScript may not be readable.
+- In a batch, one source that fails to download stops the whole request.
 
 ## Webhook format
 
@@ -55,6 +56,10 @@ Request (`POST`, JSON):
   "source_url": "https://example.com/source"
 }
 ```
+
+To check several claims at once, send an array of these objects, or wrap the array as `{ "claims": [...] }`. The extension itself sends one claim at a time.
+
+The response is an array with one result per unique claim. If a claim is sent with several sources, the result uses the most supportive verdict and lists every source in `all_source_urls`.
 
 Response fields the extension reads:
 

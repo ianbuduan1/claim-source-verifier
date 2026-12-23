@@ -1,6 +1,45 @@
 {
-  "name": "Wikipedia Claim-Source Verification (Simple)",
+  "name": "Wikipedia Claim-Source Verification (Batch) - Claude API (Fixed Batch Output)",
   "nodes": [
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.anthropic.com/v1/messages",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "anthropicApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-api-key",
+              "value": "={{ $json.claudeApiKey }}"
+            },
+            {
+              "name": "anthropic-version",
+              "value": "2023-06-01"
+            },
+            {
+              "name": "content-type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  model: 'claude-sonnet-4-6',\n  max_tokens: 1000,\n  temperature: 0,\n  system: 'You are a citation verification assistant. Your job is to determine whether a source document supports a given claim. Be objective, precise, and concise. Always respond in valid JSON only.',\n  messages: [\n    {\n      role: 'user',\n      content: `Claim to verify:\\n\"${$json.claim}\"\\n\\nCited source URL:\\n${$json.sourceUrl}\\n\\nSource document text:\\n${$json.sourceText}\\n\\nAnalyze whether the cited source supports the claim. Respond ONLY with this JSON structure:\\n{\\n  \"verdict\": \"SUPPORTED\" | \"NOT_SUPPORTED\" | \"PARTIALLY_SUPPORTED\" | \"CANNOT_DETERMINE\",\\n  \"confidence\": 0.0 to 1.0,\\n  \"supporting_passage\": \"exact quote from source that is most relevant, or null\",\\n  \"explanation\": \"2-3 sentence explanation of your verdict\",\\n  \"flags\": [\"list of concerns like: misrepresentation, weak_evidence, fabricated, outdated, irrelevant\"]\\n}`\n    }\n  ]\n}) }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "fcf0ba4d-8daa-4dba-aff5-390a5868f330",
+      "name": "AI Verification (Claude API)1",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        832,
+        224
+      ]
+    },
     {
       "parameters": {
         "httpMethod": "POST",
@@ -8,26 +47,26 @@
         "responseMode": "responseNode",
         "options": {}
       },
-      "id": "07c0b0f9-517e-47ca-923a-f5c583574f37",
-      "name": "Webhook Trigger1",
+      "id": "7d41da10-a241-4bbe-830d-53ac5bb5421f",
+      "name": "Webhook Trigger",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
       "position": [
-        -288,
-        -208
+        -48,
+        224
       ]
     },
     {
       "parameters": {
-        "jsCode": "const body = $input.first().json.body || $input.first().json;\nconst claim = body.claim || '';\nconst sourceUrl = body.source_url || '';\nconst articleTitle = body.article_title || 'Unknown Article';\n\nif (!claim || !sourceUrl) {\n  throw new Error('Missing required fields: claim and source_url');\n}\n\nreturn [{ json: { claim, sourceUrl, articleTitle, timestamp: new Date().toISOString() } }];"
+        "jsCode": "const raw = $input.first().json.body || $input.first().json;\n\n// Accept either:\n// 1) single object: { \"claim\": \"...\", \"source_url\": \"...\", \"claude_api_key\": \"...\" }\n// 2) array: [{ \"claim\": \"...\", \"source_url\": \"...\" }, ...]\n// 3) wrapped array: { \"items\": [...] } or { \"claims\": [...] }\n//\n// Claude API key options:\n// - Send claude_api_key in the webhook body, or\n// - Set ANTHROPIC_API_KEY in your n8n environment.\n\nlet rows;\n\nif (Array.isArray(raw)) {\n  rows = raw;\n} else if (Array.isArray(raw.items)) {\n  rows = raw.items;\n} else if (Array.isArray(raw.claims)) {\n  rows = raw.claims;\n} else {\n  rows = [raw];\n}\n\nconst topLevelClaudeApiKey = raw.claude_api_key || raw.claudeApiKey || '';\nconst timestamp = new Date().toISOString();\n\nreturn rows.map((item, index) => {\n  const claim = item.claim || '';\n  const sourceUrl = item.source_url || '';\n  const claudeApiKey = item.claude_api_key || item.claudeApiKey || topLevelClaudeApiKey;\n\n  if (!claim || !sourceUrl) {\n    throw new Error(`Item ${index} missing required fields: claim and source_url`);\n  }\n\n  return {\n    json: {\n      batch_index: index,\n      claim,\n      sourceUrl,\n      claudeApiKey,\n      timestamp\n    }\n  };\n});"
       },
-      "id": "eadb2d8a-e997-470c-99b9-1323e8b73a5c",
-      "name": "Parse Input1",
+      "id": "e31fa435-46f6-4859-a46e-21d0c3e8dd12",
+      "name": "Parse Input",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        -64,
-        -208
+        176,
+        224
       ]
     },
     {
@@ -51,151 +90,119 @@
           "timeout": 15000
         }
       },
-      "id": "54f20723-222e-4b83-b6fe-11331d671968",
-      "name": "Fetch Source URL1",
+      "id": "ea63a4d4-2fc9-4c5b-9527-8c4a285ed8a6",
+      "name": "Fetch Source URL",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
-        160,
-        -208
+        400,
+        224
       ]
     },
     {
       "parameters": {
-        "jsCode": "const html = $input.first().json.data || '';\n\nlet text = html.replace(/<script[^>]*>[\\s\\S]*?<\\/script>/gi, '')\n  .replace(/<style[^>]*>[\\s\\S]*?<\\/style>/gi, '')\n  .replace(/<[^>]+>/g, ' ')\n  .replace(/&nbsp;/g, ' ')\n  .replace(/&amp;/g, '&')\n  .replace(/&lt;/g, '<')\n  .replace(/&gt;/g, '>')\n  .replace(/\\s+/g, ' ')\n  .trim();\n\nif (text.length > 6000) {\n  text = text.substring(0, 6000) + '... [truncated]';\n}\n\nconst prev = $('Parse Input1').first().json;\nreturn [{ json: { ...prev, sourceText: text } }];"
+        "jsCode": "const inputItems = $input.all();\nconst prevItems = $('Parse Input').all();\n\nreturn inputItems.map((inputItem, index) => {\n  const html = inputItem.json.data || '';\n\n  let text = html.replace(/<script[^>]*>[\\s\\S]*?<\\/script>/gi, '')\n    .replace(/<style[^>]*>[\\s\\S]*?<\\/style>/gi, '')\n    .replace(/<[^>]+>/g, ' ')\n    .replace(/&nbsp;/g, ' ')\n    .replace(/&amp;/g, '&')\n    .replace(/&lt;/g, '<')\n    .replace(/&gt;/g, '>')\n    .replace(/\\s+/g, ' ')\n    .trim();\n\n  if (text.length > 6000) {\n    text = text.substring(0, 6000) + '... [truncated]';\n  }\n\n  const prev = prevItems[index]?.json || {};\n\n  return {\n    json: {\n      ...prev,\n      sourceText: text\n    }\n  };\n});"
       },
-      "id": "f9106bf0-7b73-4d9f-8d7f-16663e47335b",
-      "name": "Clean Source Text1",
+      "id": "3d19ccd4-445f-4dcb-9741-0ccdedef06be",
+      "name": "Clean Source Text",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        384,
-        -208
+        624,
+        224
       ]
     },
     {
       "parameters": {
-        "modelId": {
-          "__rl": true,
-          "value": "gpt-5",
-          "mode": "list",
-          "cachedResultName": "GPT-5"
-        },
-        "messages": {
-          "values": [
-            {
-              "content": "You are a Wikipedia citation verification assistant. Your job is to determine whether a source document supports a given claim. Be objective, precise, and concise. Always respond in valid JSON only.",
-              "role": "system"
-            },
-            {
-              "content": "=Claim to verify:\n\"{{ $json.claim }}\"\n\nSource document text:\n{{ $json.sourceText }}\n\nAnalyze whether the source supports the claim. Respond ONLY with this JSON structure:\n{\n  \"verdict\": \"SUPPORTED\" | \"NOT_SUPPORTED\" | \"PARTIALLY_SUPPORTED\" | \"CANNOT_DETERMINE\",\n  \"confidence\": 0.0 to 1.0,\n  \"supporting_passage\": \"exact quote from source that is most relevant, or null\",\n  \"explanation\": \"2-3 sentence explanation of your verdict\",\n  \"flags\": [\"list of concerns like: misrepresentation, weak_evidence, fabricated, outdated, irrelevant\"]\n}"
-            }
-          ]
-        },
-        "options": {
-          "temperature": 1
-        }
+        "jsCode": "const inputItems = $input.all();\nconst prevItems = $('Clean Source Text').all();\n\nconst verdictEmoji = {\n  SUPPORTED: '✅',\n  NOT_SUPPORTED: '❌',\n  PARTIALLY_SUPPORTED: '⚠️',\n  CANNOT_DETERMINE: '❓'\n};\n\nreturn inputItems.map((inputItem, index) => {\n  const aiRaw = inputItem.json.content?.[0]?.text || '{}';\n  let analysis;\n\n  try {\n    const cleaned = aiRaw.replace(/```json|```/g, '').trim();\n    analysis = JSON.parse(cleaned);\n  } catch (e) {\n    analysis = {\n      verdict: 'CANNOT_DETERMINE',\n      confidence: 0,\n      supporting_passage: null,\n      explanation: 'Failed to parse AI response.',\n      flags: ['parse_error']\n    };\n  }\n\n  const prev = prevItems[index]?.json || {};\n  const confidence = typeof analysis.confidence === 'number' ? analysis.confidence : 0;\n\n  return {\n    json: {\n      batch_index: prev.batch_index ?? index,\n      claim: prev.claim,\n      source_url: prev.sourceUrl,\n      verdict: analysis.verdict || 'CANNOT_DETERMINE',\n      verdict_emoji: verdictEmoji[analysis.verdict] || '❓',\n      confidence,\n      confidence_pct: Math.round(confidence * 100) + '%',\n      supporting_passage: analysis.supporting_passage ?? null,\n      explanation: analysis.explanation || '',\n      flags: analysis.flags || [],\n      timestamp: prev.timestamp\n    }\n  };\n});"
       },
-      "id": "46ba023b-0118-4ef8-a02f-3ba71d5d08f9",
-      "name": "AI Verification (OpenAI)1",
-      "type": "@n8n/n8n-nodes-langchain.openAi",
-      "typeVersion": 1.4,
-      "position": [
-        592,
-        -208
-      ]
-    },
-    {
-      "parameters": {
-        "jsCode": "const aiRaw = $input.first().json.message?.content || $input.first().json.text || '{}';\nlet analysis;\ntry {\n  const cleaned = aiRaw.replace(/```json|```/g, '').trim();\n  analysis = JSON.parse(cleaned);\n} catch(e) {\n  analysis = {\n    verdict: 'CANNOT_DETERMINE',\n    confidence: 0,\n    supporting_passage: null,\n    explanation: 'Failed to parse AI response.',\n    flags: ['parse_error']\n  };\n}\n\nconst prev = $('Clean Source Text1').first().json;\n\nconst verdictEmoji = {\n  'SUPPORTED': '✅',\n  'NOT_SUPPORTED': '❌',\n  'PARTIALLY_SUPPORTED': '⚠️',\n  'CANNOT_DETERMINE': '❓'\n};\n\nreturn [{\n  json: {\n    article_title: prev.articleTitle,\n    claim: prev.claim,\n    source_url: prev.sourceUrl,\n    verdict: analysis.verdict,\n    verdict_emoji: verdictEmoji[analysis.verdict] || '❓',\n    confidence: analysis.confidence,\n    confidence_pct: Math.round((analysis.confidence || 0) * 100) + '%',\n    supporting_passage: analysis.supporting_passage,\n    explanation: analysis.explanation,\n    flags: analysis.flags || [],\n    timestamp: prev.timestamp\n  }\n}];"
-      },
-      "id": "aa30ae86-1e35-4b71-891f-66d68ef2648b",
-      "name": "Parse AI Response1",
+      "id": "563f14d1-19b2-4dac-984a-aa0dedab0464",
+      "name": "Parse AI Response",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        816,
-        -208
+        1056,
+        224
       ]
     },
     {
       "parameters": {
         "respondWith": "json",
-        "responseBody": "={{ JSON.stringify($json) }}",
+        "responseBody": "={{ JSON.stringify((() => { const items = $items().map(i => i.json); const byClaim = new Map(); for (const it of items) { const key = String(it.claim || ''); if (!byClaim.has(key)) byClaim.set(key, []); byClaim.get(key).push(it); } const verdictEmoji = { SUPPORTED: '✅', NOT_SUPPORTED: '❌', PARTIALLY_SUPPORTED: '⚠️', CANNOT_DETERMINE: '❓' }; const verdictPriority = ['SUPPORTED', 'PARTIALLY_SUPPORTED', 'NOT_SUPPORTED', 'CANNOT_DETERMINE']; const results = []; for (const [claim, groupItems] of byClaim.entries()) { let combinedVerdict = 'CANNOT_DETERMINE'; for (const v of verdictPriority) { if (groupItems.some(x => x.verdict === v)) { combinedVerdict = v; break; } } const candidates = groupItems.filter(x => x.verdict === combinedVerdict); const pool = candidates.length ? candidates : groupItems; let best = pool[0]; for (const x of pool) { const xC = typeof x.confidence === 'number' ? x.confidence : -1; const bC = typeof best.confidence === 'number' ? best.confidence : -1; const xIdx = typeof x.batch_index === 'number' ? x.batch_index : Number.POSITIVE_INFINITY; const bIdx = typeof best.batch_index === 'number' ? best.batch_index : Number.POSITIVE_INFINITY; if (xC > bC || (xC === bC && xIdx < bIdx)) best = x; } const allSourceUrls = Array.from(new Set(groupItems.map(x => x.source_url).filter(Boolean))); const flagsSet = new Set(); for (const x of groupItems) { if (Array.isArray(x.flags)) for (const f of x.flags) flagsSet.add(f); } results.push({ claim, source_url: best?.source_url || allSourceUrls[0] || '', all_source_urls: allSourceUrls, verdict: combinedVerdict, verdict_emoji: verdictEmoji[combinedVerdict] || '❓', confidence: typeof best?.confidence === 'number' ? best.confidence : 0, confidence_pct: typeof best?.confidence === 'number' ? Math.round(best.confidence * 100) + '%' : '0%', supporting_passage: best?.supporting_passage ?? null, explanation: best?.explanation || '', flags: Array.from(flagsSet), timestamp: new Date().toISOString() }); } results.sort((a, b) => String(a.claim).localeCompare(String(b.claim))); return results; })()) }}",
         "options": {}
       },
-      "id": "f878e3f3-307f-4ca0-a829-1879615651cf",
-      "name": "Return Result1",
+      "id": "392cdfa3-3794-45d5-9819-e0a0fef54e8b",
+      "name": "Return Result",
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
       "position": [
-        1040,
-        -208
+        1280,
+        224
       ]
     }
   ],
   "pinData": {},
   "connections": {
-    "Webhook Trigger1": {
+    "AI Verification (Claude API)1": {
       "main": [
         [
           {
-            "node": "Parse Input1",
+            "node": "Parse AI Response",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Parse Input1": {
+    "Webhook Trigger": {
       "main": [
         [
           {
-            "node": "Fetch Source URL1",
+            "node": "Parse Input",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Fetch Source URL1": {
+    "Parse Input": {
       "main": [
         [
           {
-            "node": "Clean Source Text1",
+            "node": "Fetch Source URL",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Clean Source Text1": {
+    "Fetch Source URL": {
       "main": [
         [
           {
-            "node": "AI Verification (OpenAI)1",
+            "node": "Clean Source Text",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "AI Verification (OpenAI)1": {
+    "Clean Source Text": {
       "main": [
         [
           {
-            "node": "Parse AI Response1",
+            "node": "AI Verification (Claude API)1",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Parse AI Response1": {
+    "Parse AI Response": {
       "main": [
         [
           {
-            "node": "Return Result1",
+            "node": "Return Result",
             "type": "main",
             "index": 0
           }
