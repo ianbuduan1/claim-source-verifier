@@ -4,6 +4,8 @@ A Chrome extension (Manifest V3) that checks whether a cited source actually sup
 
 It checks **source support**, not absolute truth.
 
+Built for a university group project. I wrote the code: the Chrome extension and the n8n workflow.
+
 ## How it works
 
 1. You highlight a claim on a Wikipedia page and choose **Verify selected claim** from the right-click menu.
