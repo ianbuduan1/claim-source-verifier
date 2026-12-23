@@ -1,0 +1,22 @@
+{
+  "manifest_version": 3,
+  "name": "Claim Source Verifier",
+  "description": "Verify whether a cited source supports a selected claim via n8n webhook.",
+  "version": "1.0.0",
+  "permissions": ["contextMenus", "storage", "activeTab"],
+  "host_permissions": ["<all_urls>"],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "Claim Source Verifier",
+    "default_popup": "popup.html"
+  },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

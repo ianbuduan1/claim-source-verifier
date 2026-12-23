@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Claim Source Verifier</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="container">
+      <h1>Claim Source Verifier</h1>
+      <p class="subtitle">
+        Verifies whether a cited source supports a claim (not absolute truth).
+      </p>
+
+      <section class="card">
+        <h2>Settings</h2>
+        <label for="webhookUrl">n8n Webhook URL</label>
+        <input id="webhookUrl" type="url" placeholder="http://localhost:5678/webhook-test/verify-claim" />
+        <button id="saveSettingsBtn" class="secondary">Save Settings</button>
+      </section>
+
+      <section class="card">
+        <h2>Verification Input</h2>
+        <label for="claimText">Selected Claim</label>
+        <textarea id="claimText" rows="4" placeholder="Highlight text on a page, then right-click."></textarea>
+
+        <label for="sourceUrl">Source URL</label>
+        <input id="sourceUrl" type="url" placeholder="https://example.com/source" />
+
+        <button id="verifyBtn" class="primary">Verify</button>
+      </section>
+
+      <div id="errorArea" class="error hidden"></div>
+      <div id="successArea" class="success hidden"></div>
+
+      <section id="resultCard" class="card hidden">
+        <h2>Result</h2>
+        <div id="verdictBadge" class="verdict">❓ CANNOT_DETERMINE</div>
+        <p><strong>Confidence:</strong> <span id="confidenceText">N/A</span></p>
+        <p><strong>Explanation:</strong></p>
+        <p id="explanationText" class="mono"></p>
+        <p><strong>Supporting Passage:</strong></p>
+        <p id="supportingPassageText" class="mono"></p>
+        <p><strong>Flags:</strong> <span id="flagsText">None</span></p>
+        <p><strong>Source URL:</strong> <a id="resultSourceUrl" href="#" target="_blank" rel="noreferrer">-</a></p>
+      </section>
+    </div>
+
+    <script src="popup.js"></script>
+  </body>
+</html>
