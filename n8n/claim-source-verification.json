@@ -1,0 +1,212 @@
+{
+  "name": "Wikipedia Claim-Source Verification (Simple)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "verify-claim",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "07c0b0f9-517e-47ca-923a-f5c583574f37",
+      "name": "Webhook Trigger1",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -288,
+        -208
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const body = $input.first().json.body || $input.first().json;\nconst claim = body.claim || '';\nconst sourceUrl = body.source_url || '';\nconst articleTitle = body.article_title || 'Unknown Article';\n\nif (!claim || !sourceUrl) {\n  throw new Error('Missing required fields: claim and source_url');\n}\n\nreturn [{ json: { claim, sourceUrl, articleTitle, timestamp: new Date().toISOString() } }];"
+      },
+      "id": "eadb2d8a-e997-470c-99b9-1323e8b73a5c",
+      "name": "Parse Input1",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -64,
+        -208
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.sourceUrl }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "ClaimSourceVerifier/1.0"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          },
+          "timeout": 15000
+        }
+      },
+      "id": "54f20723-222e-4b83-b6fe-11331d671968",
+      "name": "Fetch Source URL1",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        160,
+        -208
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const html = $input.first().json.data || '';\n\nlet text = html.replace(/<script[^>]*>[\\s\\S]*?<\\/script>/gi, '')\n  .replace(/<style[^>]*>[\\s\\S]*?<\\/style>/gi, '')\n  .replace(/<[^>]+>/g, ' ')\n  .replace(/&nbsp;/g, ' ')\n  .replace(/&amp;/g, '&')\n  .replace(/&lt;/g, '<')\n  .replace(/&gt;/g, '>')\n  .replace(/\\s+/g, ' ')\n  .trim();\n\nif (text.length > 6000) {\n  text = text.substring(0, 6000) + '... [truncated]';\n}\n\nconst prev = $('Parse Input1').first().json;\nreturn [{ json: { ...prev, sourceText: text } }];"
+      },
+      "id": "f9106bf0-7b73-4d9f-8d7f-16663e47335b",
+      "name": "Clean Source Text1",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        384,
+        -208
+      ]
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "gpt-5",
+          "mode": "list",
+          "cachedResultName": "GPT-5"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "You are a Wikipedia citation verification assistant. Your job is to determine whether a source document supports a given claim. Be objective, precise, and concise. Always respond in valid JSON only.",
+              "role": "system"
+            },
+            {
+              "content": "=Claim to verify:\n\"{{ $json.claim }}\"\n\nSource document text:\n{{ $json.sourceText }}\n\nAnalyze whether the source supports the claim. Respond ONLY with this JSON structure:\n{\n  \"verdict\": \"SUPPORTED\" | \"NOT_SUPPORTED\" | \"PARTIALLY_SUPPORTED\" | \"CANNOT_DETERMINE\",\n  \"confidence\": 0.0 to 1.0,\n  \"supporting_passage\": \"exact quote from source that is most relevant, or null\",\n  \"explanation\": \"2-3 sentence explanation of your verdict\",\n  \"flags\": [\"list of concerns like: misrepresentation, weak_evidence, fabricated, outdated, irrelevant\"]\n}"
+            }
+          ]
+        },
+        "options": {
+          "temperature": 1
+        }
+      },
+      "id": "46ba023b-0118-4ef8-a02f-3ba71d5d08f9",
+      "name": "AI Verification (OpenAI)1",
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.4,
+      "position": [
+        592,
+        -208
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const aiRaw = $input.first().json.message?.content || $input.first().json.text || '{}';\nlet analysis;\ntry {\n  const cleaned = aiRaw.replace(/```json|```/g, '').trim();\n  analysis = JSON.parse(cleaned);\n} catch(e) {\n  analysis = {\n    verdict: 'CANNOT_DETERMINE',\n    confidence: 0,\n    supporting_passage: null,\n    explanation: 'Failed to parse AI response.',\n    flags: ['parse_error']\n  };\n}\n\nconst prev = $('Clean Source Text1').first().json;\n\nconst verdictEmoji = {\n  'SUPPORTED': '✅',\n  'NOT_SUPPORTED': '❌',\n  'PARTIALLY_SUPPORTED': '⚠️',\n  'CANNOT_DETERMINE': '❓'\n};\n\nreturn [{\n  json: {\n    article_title: prev.articleTitle,\n    claim: prev.claim,\n    source_url: prev.sourceUrl,\n    verdict: analysis.verdict,\n    verdict_emoji: verdictEmoji[analysis.verdict] || '❓',\n    confidence: analysis.confidence,\n    confidence_pct: Math.round((analysis.confidence || 0) * 100) + '%',\n    supporting_passage: analysis.supporting_passage,\n    explanation: analysis.explanation,\n    flags: analysis.flags || [],\n    timestamp: prev.timestamp\n  }\n}];"
+      },
+      "id": "aa30ae86-1e35-4b71-891f-66d68ef2648b",
+      "name": "Parse AI Response1",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        816,
+        -208
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json) }}",
+        "options": {}
+      },
+      "id": "f878e3f3-307f-4ca0-a829-1879615651cf",
+      "name": "Return Result1",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1040,
+        -208
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook Trigger1": {
+      "main": [
+        [
+          {
+            "node": "Parse Input1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Input1": {
+      "main": [
+        [
+          {
+            "node": "Fetch Source URL1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Source URL1": {
+      "main": [
+        [
+          {
+            "node": "Clean Source Text1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clean Source Text1": {
+      "main": [
+        [
+          {
+            "node": "AI Verification (OpenAI)1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Verification (OpenAI)1": {
+      "main": [
+        [
+          {
+            "node": "Parse AI Response1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse AI Response1": {
+      "main": [
+        [
+          {
+            "node": "Return Result1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "tags": []
+}

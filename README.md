@@ -9,7 +9,8 @@ It checks **source support**, not absolute truth.
 1. You highlight a claim on a Wikipedia page and choose **Verify selected claim** from the right-click menu.
 2. The extension finds the citations in the same paragraph and takes the first one's external link as the source.
 3. It sends the claim and source URL to an [n8n](https://n8n.io) webhook that you configure.
-4. The popup shows the verdict, confidence, explanation, supporting passage and any flags.
+4. The workflow downloads the source, extracts its text and asks an OpenAI model whether it supports the claim.
+5. The popup shows the verdict, confidence, explanation, supporting passage and any flags.
 
 You can also paste a claim and source URL into the popup by hand.
 
@@ -22,12 +23,27 @@ You can also paste a claim and source URL into the popup by hand.
 
 ## Setup
 
-You need an n8n webhook that accepts the request below. The n8n workflow is not included in this repository.
+You need an [n8n](https://n8n.io) instance (cloud or self-hosted) and an OpenAI API key.
+
+### 1. Import the n8n workflow
+
+1. In n8n, create a workflow and import `n8n/claim-source-verification.json`.
+2. Open the **AI Verification (OpenAI)** node and add your own OpenAI credential. The workflow uses GPT-5, and OpenAI bills you for each check.
+3. Publish or activate the workflow, then copy the **Production URL** from the **Webhook Trigger** node. It ends in `/webhook/verify-claim`.
+
+Keep the webhook URL private. It has no authentication, so anyone who has it can run checks on your OpenAI account.
+
+### 2. Load the extension
 
 1. Open `chrome://extensions` and turn on **Developer mode**.
 2. Click **Load unpacked** and select this folder.
 3. Open the extension popup and save your webhook URL.
 4. Highlight a claim, right-click, and choose **Verify selected claim**.
+
+## Limitations
+
+- The workflow reads only the first 6,000 characters of a source's text, so evidence further down is missed.
+- Sources that need a login, block automated requests or load their text with JavaScript may not be readable.
 
 ## Webhook format
 
@@ -59,3 +75,4 @@ Response fields the extension reads:
 | `background.js` | Right-click menu and webhook requests |
 | `content.js` | Finds Wikipedia citations near the selection |
 | `popup.html`, `popup.js`, `styles.css` | Popup interface |
+| `n8n/claim-source-verification.json` | n8n workflow that performs the check |
